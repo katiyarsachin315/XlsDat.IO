@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CSV / Excel → .DAT Converter</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --bg-grad: linear-gradient(160deg, #0b0f14 0%, #10151d 45%, #0b0f14 100%);
+      --card: #131a23;
+      --card-border: #232c38;
+      --text: #e8edf3;
+      --muted: #8a96a3;
+      --accent: #6ee7c8;
+      --accent2: #7aa2ff;
+      --input-bg: #0f151d;
+      --input-border: #2a3441;
+      --shadow: 0 6px 20px rgba(0, 0, 0, 0.38);
+    }
+
+    body.light {
+      --bg: #f4f6f9;
+      --bg-grad: linear-gradient(160deg, #f7f9fc 0%, #eef1f6 45%, #f7f9fc 100%);
+      --card: #ffffff;
+      --card-border: #e3e7ee;
+      --text: #131a23;
+      --muted: #5b6472;
+      --accent: #0f9d76;
+      --accent2: #3b5bdb;
+      --input-bg: #ffffff;
+      --input-border: #d7dce4;
+      --shadow: 0 6px 18px rgba(20, 30, 50, 0.07);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg-grad);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (min-width: 900px) {
+      body {
+        flex-direction: row;
+        align-items: flex-start;
+      }
+    }
+
+    /* Settings panel: sticky on desktop, scrolls only when needed */
+    aside {
+      width: 100%;
+      background: var(--card);
+      border-bottom: 1px solid var(--card-border);
+      padding: 16px 18px;
+      flex-shrink: 0;
+    }
+
+    @media (min-width: 900px) {
+      aside {
+        position: sticky;
+        top: 0;
+        width: 280px;
+        height: 100vh;
+        overflow-y: auto;
+        border-bottom: none;
+        border-right: 1px solid var(--card-border);
+      }
+    }
+
+    /* Right main area: fixed in viewport on desktop, doesn't scroll unnecessarily */
+    main {
+      flex: 1;
+      padding: 18px 20px;
+      max-width: 1140px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    @media (min-width: 900px) {
+      main {
+        position: sticky;
+        top: 0;
+        padding: 20px 26px;
+      }
+    }
+
+    h3.side-title { font-size: 14.5px; font-weight: 700; margin-bottom: 8px; }
+    .label-muted {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+      letter-spacing: 0.3px;
+    }
+
+    hr {
+      border: none;
+      border-top: 1px solid var(--card-border);
+      margin: 13px 0;
+    }
+
+    .theme-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .theme-btn {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--input-border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .theme-btn.active {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #0b0f14;
+      border-color: transparent;
+    }
+
+    .dropzone {
+      display: block;
+      border: 1.5px dashed var(--input-border);
+      background: var(--input-bg);
+      border-radius: 11px;
+      padding: 12px 10px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .dropzone:hover { border-color: var(--accent); }
+    .dropzone strong { display: block; font-size: 12.5px; word-break: break-word; }
+    .dropzone span { font-size: 11px; color: var(--muted); }
+    input[type="file"] { display: none; }
+
+    select, input[type="text"] {
+      width: 100%;
+      background: var(--input-bg);
+      color: var(--text);
+      border: 1px solid var(--input-border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+    }
+    input[type="text"]:focus, select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .radio-list { display: flex; flex-direction: column; gap: 5px; }
+    .radio-item, .check-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--input-bg);
+      border: 1px solid var(--input-border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .check-item { margin-top: 8px; }
+    .radio-item input, .check-item input { accent-color: var(--accent); }
+
+    .hero {
+      padding: 16px 20px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(110, 231, 200, 0.14), rgba(122, 162, 255, 0.14));
+      border: 1px solid var(--card-border);
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+    .hero h1 {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p { color: var(--muted); font-size: 13px; margin-top: 3px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 13px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .step-header { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 10px; }
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 21px;
+      height: 21px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #0b0f14;
+      font-weight: 800;
+      font-size: 11px;
+    }
+    .step-header h2 { font-size: 15px; font-weight: 700; }
+
+    .pill {
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(110, 231, 200, 0.15);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--input-bg);
+      border: 1px solid var(--input-border);
+      border-radius: 8px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+    }
+    .chip .idx { color: var(--accent); font-weight: 700; font-size: 10.5px; }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; text-align: left; }
+    th, td { padding: 6px 10px; border-bottom: 1px solid var(--card-border); white-space: nowrap; }
+    th { background: var(--input-bg); color: var(--muted); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+
+    .headers-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .headers-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (min-width: 1024px) { .headers-grid { grid-template-columns: repeat(3, 1fr); } }
+
+    .action-row { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .action-row { grid-template-columns: 1fr 1fr; } }
+
+    .btn {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #0b0f14;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 16px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: transform 0.12s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+
+    .alert {
+      padding: 9px 13px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .alert.error {
+      display: block;
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+    }
+    .alert.success {
+      display: block;
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+
+    pre {
+      background: var(--input-bg);
+      border: 1px solid var(--input-border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 11.5px;
+      overflow-x: auto;
+      margin-top: 5px;
+      line-height: 1.45;
+    }
+
+    .dropzone.over { border-color: var(--accent); }
+    .dropall {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      place-items: center; margin: 10px; border-radius: 18px;
+      border: 3px dashed var(--accent);
+      background: rgba(11, 15, 20, 0.78); color: #e8edf3;
+      font-size: 22px; font-weight: 700; pointer-events: none;
+    }
+    body.light .dropall { background: rgba(244, 246, 249, 0.85); color: #131a23; }
+    .dropall.on { display: grid; }
+    .name-hint { margin-top: 5px; word-break: break-all; text-transform: none; font-weight: 500; }
+
+    .empty-state { text-align: center; padding: 36px 16px; }
+    .empty-state h3 { font-size: 15px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div id="dropAll" class="dropall" aria-hidden="true">Drop the file anywhere to open it</div>
+  <aside>
+    <h3 class="side-title">⚙️ Settings</h3>
+    <span class="label-muted">THEME</span>
+    <div class="theme-group">
+      <button type="button" id="darkBtn" class="theme-btn active">🌙 Dark</button>
+      <button type="button" id="lightBtn" class="theme-btn">☀️ Light</button>
+    </div>
+
+    <hr />
+
+    <h3 class="side-title">📤 Upload File</h3>
+    <label class="dropzone" for="fileInput">
+      <strong id="fileLabel">Choose CSV, XLSX, or XLS</strong>
+      <span>Runs locally in browser</span>
+      <input type="file" id="fileInput" accept=".csv,.xlsx,.xls" />
+    </label>
+
+    <div id="sheetBox" class="hidden" style="margin-top: 10px;">
+      <label class="label-muted" for="sheetSelect">Select Excel sheet</label>
+      <select id="sheetSelect"></select>
+    </div>
+
+    <div style="margin-top: 10px;">
+      <label class="label-muted" for="skipRows">SKIP TOP ROWS (MAX 5)</label>
+      <select id="skipRows">
+        <option value="0">0 (use first row as header)</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+      </select>
+    </div>
+
+    <hr />
+
+    <span class="label-muted">OUTPUT DELIMITER</span>
+    <div class="radio-list" id="delimGroup">
+      <label class="radio-item"><input type="radio" name="delim" value="&#9;" checked /> Tab (\t)</label>
+      <label class="radio-item"><input type="radio" name="delim" value="," /> Comma (,)</label>
+      <label class="radio-item"><input type="radio" name="delim" value="|" /> Pipe (|)</label>
+      <label class="radio-item"><input type="radio" name="delim" value=";" /> Semicolon (;)</label>
+    </div>
+
+    <label class="check-item">
+      <input type="checkbox" id="includeIndex" /> Include row index
+    </label>
+
+    <hr />
+
+    <label class="label-muted" for="outName">OUTPUT FILE NAME</label>
+    <input type="text" id="outName" placeholder="e.g. customers" autocomplete="off" spellcheck="false" />
+    <span class="label-muted name-hint" id="outHint">.dat is added automatically</span>
+    <label class="check-item">
+      <input type="checkbox" id="addStamp" /> Add date &amp; time to the name
+    </label>
+  </aside>
+
+  <main>
+    <div class="hero">
+      <h1>CSV / Excel → .DAT Converter</h1>
+      <p>Upload a file, auto-clean the headers, tweak them if needed, and generate a delimited .dat file — all in a few clicks.</p>
+    </div>
+
+    <div id="errorBox" class="alert error"></div>
+    <div id="successBox" class="alert success"></div>
+
+    <div id="emptyCard" class="card empty-state">
+      <h3>👋 Upload a CSV or Excel file from the settings panel to get started</h3>
+    </div>
+
+    <div id="workArea" class="hidden">
+      <section class="card">
+        <div class="step-header">
+          <span class="step-badge">1</span>
+          <h2>File loaded</h2>
+          <span id="shapePill" class="pill"></span>
+          <span id="sheetPill" class="pill hidden"></span>
+          <span id="skipPill" class="pill hidden"></span>
+        </div>
+        <div id="origChips" class="chips"></div>
+        <span class="label-muted">Data preview (first 5 rows)</span>
+        <div class="table-wrap">
+          <table id="previewTable"></table>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="step-header">
+          <span class="step-badge">2</span>
+          <h2>Review &amp; edit headers</h2>
+          <span class="pill">spaces &amp; special characters auto-removed</span>
+        </div>
+        <div id="headersGrid" class="headers-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="step-header">
+          <span class="step-badge">3</span>
+          <h2>Generate .dat file</h2>
+        </div>
+        <div class="action-row">
+          <button type="button" id="generateBtn" class="btn">⚡ Generate .dat File</button>
+          <button type="button" id="downloadBtn" class="btn hidden">⬇️ Download .dat File</button>
+        </div>
+        <div id="rawPreviewBox" class="hidden" style="margin-top: 12px;">
+          <span class="label-muted">Raw .dat output preview (header + first 9 rows)</span>
+          <pre><code id="rawPreviewCode"></code></pre>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const state = {
+      fileName: "",
+      isCsv: false,
+      workbook: null,
+      selectedSheet: "",
+      originalHeaders: [],
+      cleanedHeaders: [],
+      rows: [],
+      datContent: "",
+      stamp: "",
+      nameEdited: false,
+      skipped: 0
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function cleanHeader(text) {
+      return String(text ?? "")
+        .trim()
+        .replace(/\s+/g, "")
+        .replace(/[^0-9a-zA-Z_]/g, "");
+    }
+
+    function formatCell(val, delim) {
+      const str = val === null || val === undefined ? "" : String(val);
+      if (str.includes(delim) || str.includes('"') || str.includes("\n") || str.includes("\r")) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    }
+
+    function getDelimiter() {
+      return document.querySelector('input[name="delim"]:checked').value;
+    }
+
+    function getTimestamp() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+    }
+
+    function defaultOutName(fileName, sheetName, isCsv) {
+      const base = fileName ? fileName.replace(/\.[^/.]+$/, "") : "output";
+      return !isCsv && sheetName && state.workbook && state.workbook.SheetNames.length > 1
+        ? `${base}_${cleanHeader(sheetName)}`
+        : base;
+    }
+
+    function getOutName() {
+      let n = $("outName").value
+        .trim()
+        .replace(/\.(dat|txt)$/i, "")
+        .replace(/[\\\/:*?"<>|\x00-\x1f]/g, "_")
+        .replace(/^\.+/, "");
+      if (!n) n = defaultOutName(state.fileName, state.selectedSheet, state.isCsv);
+      if (!n) n = "output";
+      return $("addStamp").checked ? `${n}_${getTimestamp()}` : n;
+    }
+
+    function updateNameHint() {
+      $("outHint").textContent = `${getOutName()}.dat`;
+    }
+
+    function showError(msg) {
+      $("errorBox").textContent = msg;
+      $("errorBox").style.display = "block";
+      $("successBox").style.display = "none";
+    }
+
+    function showSuccess(msg) {
+      $("successBox").textContent = msg;
+      $("successBox").style.display = "block";
+      $("errorBox").style.display = "none";
+    }
+
+    function clearAlerts() {
+      $("errorBox").style.display = "none";
+      $("successBox").style.display = "none";
+    }
+
+    function resetOutput() {
+      state.datContent = "";
+      $("downloadBtn").classList.add("hidden");
+      $("rawPreviewBox").classList.add("hidden");
+    }
+
+    $("darkBtn").addEventListener("click", () => {
+      document.body.classList.remove("light");
+      $("darkBtn").classList.add("active");
+      $("lightBtn").classList.remove("active");
+    });
+
+    $("lightBtn").addEventListener("click", () => {
+      document.body.classList.add("light");
+      $("lightBtn").classList.add("active");
+      $("darkBtn").classList.remove("active");
+    });
+
+    function loadSheet(wb, sheetName, isCsv) {
+      clearAlerts();
+      resetOutput();
+      const ws = wb.Sheets[sheetName];
+      const allRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
+      const skip = Math.min(5, Math.max(0, parseInt($("skipRows").value, 10) || 0));
+      const matrix = allRows.slice(skip);
+      state.skipped = skip;
+
+      if (!matrix.length) {
+        $("workArea").classList.add("hidden");
+        $("emptyCard").classList.remove("hidden");
+        showError(
+          allRows.length
+            ? `Nothing left after skipping the top ${skip} row(s). Lower the number of rows to skip.`
+            : "Selected file/sheet is empty."
+        );
+        return;
+      }
+
+      const rawHeaders = matrix[0].map((h, i) =>
+        String(h ?? "").trim() === "" ? `Column_${i + 1}` : String(h)
+      );
+      const cleaned = rawHeaders.map(cleanHeader);
+      const dataRows = matrix.slice(1).map((r) =>
+        rawHeaders.map((_, idx) => (r[idx] !== undefined && r[idx] !== null ? String(r[idx]) : ""))
+      );
+
+      state.originalHeaders = rawHeaders;
+      state.cleanedHeaders = cleaned;
+      state.rows = dataRows;
+      state.isCsv = isCsv;
+      state.selectedSheet = isCsv ? "" : sheetName;
+
+      renderWorkArea();
+    }
+
+    function renderWorkArea() {
+      $("emptyCard").classList.add("hidden");
+      $("workArea").classList.remove("hidden");
+
+      $("shapePill").textContent = `${state.rows.length} rows × ${state.originalHeaders.length} cols`;
+      if (!state.isCsv && state.selectedSheet) {
+        $("sheetPill").textContent = `Sheet: ${state.selectedSheet}`;
+        $("sheetPill").classList.remove("hidden");
+      } else {
+        $("sheetPill").classList.add("hidden");
+      }
+
+      if (state.skipped > 0) {
+        $("skipPill").textContent = `Skipped top ${state.skipped} row${state.skipped > 1 ? "s" : ""}`;
+        $("skipPill").classList.remove("hidden");
+      } else {
+        $("skipPill").classList.add("hidden");
+      }
+
+      $("origChips").innerHTML = state.originalHeaders
+        .map((h, i) => `<span class="chip"><span class="idx">${i + 1}</span>${h}</span>`)
+        .join("");
+
+      const headHtml = `<thead><tr>${state.originalHeaders.map((h) => `<th>${h}</th>`).join("")}</tr></thead>`;
+      const bodyHtml = `<tbody>${state.rows
+        .slice(0, 5)
+        .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`)
+        .join("")}</tbody>`;
+      $("previewTable").innerHTML = headHtml + bodyHtml;
+
+      $("headersGrid").innerHTML = state.originalHeaders
+        .map((orig, i) => {
+          const cleaned = state.cleanedHeaders[i];
+          const lbl = orig === cleaned ? orig : `${orig} → cleaned`;
+          return `
+            <div>
+              <label class="label-muted" for="hdr_${i}">${lbl}</label>
+              <input type="text" id="hdr_${i}" class="hdr-input" value="${cleaned}" />
+            </div>
+          `;
+        })
+        .join("");
+
+      document.querySelectorAll(".hdr-input").forEach((inp) => {
+        inp.addEventListener("input", resetOutput);
+      });
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+      clearAlerts();
+      resetOutput();
+
+      if (!/\.(csv|xlsx|xls)$/i.test(file.name)) {
+        showError("Unsupported file type. Please use a .csv, .xlsx or .xls file.");
+        return;
+      }
+
+      try {
+        const buffer = await file.arrayBuffer();
+        const isCsv = file.name.toLowerCase().endsWith(".csv");
+        const wb = XLSX.read(buffer, { type: "array", raw: false });
+
+        if (!wb.SheetNames?.length) {
+          showError("No sheets found in file.");
+          return;
+        }
+
+        state.fileName = file.name;
+        state.workbook = wb;
+        state.nameEdited = false;
+        $("skipRows").value = "0";
+        $("fileLabel").textContent = file.name;
+        $("outName").value = defaultOutName(file.name, wb.SheetNames[0], isCsv);
+        updateNameHint();
+
+        if (!isCsv && wb.SheetNames.length > 1) {
+          $("sheetSelect").innerHTML = wb.SheetNames.map((s) => `<option value="${s}">${s}</option>`).join("");
+          $("sheetBox").classList.remove("hidden");
+        } else {
+          $("sheetBox").classList.add("hidden");
+        }
+
+        loadSheet(wb, wb.SheetNames[0], isCsv);
+      } catch (err) {
+        showError(`Could not read file: ${err.message}`);
+      }
+    }
+
+    $("fileInput").addEventListener("change", (e) => {
+      handleFile(e.target.files?.[0]);
+      e.target.value = ""; // lets the same file be chosen again
+    });
+
+    // Drag & drop anywhere on the page
+    let dragDepth = 0;
+    const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    window.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth++;
+      $("dropAll").classList.add("on");
+      document.querySelector(".dropzone").classList.add("over");
+    });
+    window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+    window.addEventListener("dragleave", (e) => {
+      if (!hasFiles(e)) return;
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) {
+        $("dropAll").classList.remove("on");
+        document.querySelector(".dropzone").classList.remove("over");
+      }
+    });
+    window.addEventListener("drop", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth = 0;
+      $("dropAll").classList.remove("on");
+      document.querySelector(".dropzone").classList.remove("over");
+      handleFile(e.dataTransfer.files[0]);
+    });
+
+    $("sheetSelect").addEventListener("change", (e) => {
+      if (state.workbook) {
+        loadSheet(state.workbook, e.target.value, false);
+        if (!state.nameEdited) {
+          $("outName").value = defaultOutName(state.fileName, e.target.value, false);
+          updateNameHint();
+        }
+      }
+    });
+
+    document.querySelectorAll('input[name="delim"]').forEach((r) => r.addEventListener("change", resetOutput));
+    $("includeIndex").addEventListener("change", resetOutput);
+    $("skipRows").addEventListener("change", () => {
+      if (!state.workbook) return;
+      const sheet = $("sheetBox").classList.contains("hidden")
+        ? state.workbook.SheetNames[0]
+        : $("sheetSelect").value;
+      loadSheet(state.workbook, sheet, state.isCsv);
+    });
+    $("outName").addEventListener("input", () => { state.nameEdited = true; updateNameHint(); });
+    $("addStamp").addEventListener("change", updateNameHint);
+    updateNameHint();
+
+    $("generateBtn").addEventListener("click", () => {
+      clearAlerts();
+      const edited = Array.from(document.querySelectorAll(".hdr-input")).map((el) => el.value);
+
+      if (edited.some((h) => h.trim() === "")) {
+        showError("One or more headers are empty. Please fill them in.");
+        return;
+      }
+
+      const seen = new Set();
+      const dupes = new Set();
+      edited.forEach((h) => (seen.has(h) ? dupes.add(h) : seen.add(h)));
+      if (dupes.size > 0) {
+        showError(`Duplicate header names found: ${JSON.stringify([...dupes].sort())}. Please make them unique.`);
+        return;
+      }
+
+      const delim = getDelimiter();
+      const withIdx = $("includeIndex").checked;
+      const lines = [];
+
+      const headerLine = withIdx ? ["index", ...edited] : edited;
+      lines.push(headerLine.map((h) => formatCell(h, delim)).join(delim));
+
+      state.rows.forEach((row, idx) => {
+        const rowLine = withIdx ? [String(idx), ...row] : row;
+        lines.push(rowLine.map((cell) => formatCell(cell, delim)).join(delim));
+      });
+
+      state.datContent = lines.join("\n");
+      state.stamp = getTimestamp();
+
+      $("rawPreviewCode").textContent = lines.slice(0, 10).join("\n");
+      $("rawPreviewBox").classList.remove("hidden");
+      $("downloadBtn").classList.remove("hidden");
+      showSuccess(".dat file generated successfully!");
+    });
+
+    $("downloadBtn").addEventListener("click", () => {
+      if (!state.datContent) return;
+      const outName = `${getOutName()}.dat`;
+
+      const blob = new Blob([state.datContent], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = outName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
